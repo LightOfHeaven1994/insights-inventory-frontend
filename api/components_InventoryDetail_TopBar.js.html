@@ -66,6 +66,22 @@
                     <div class="dropdown-menu">
                         <div class="dropdown-content">
                         
+                            <a class="dropdown-item" href="tutorial-systems_view.html">
+                                systems_view
+                            </a>
+                        
+                            <a class="dropdown-item" href="tutorial-systems_view_1_fetching.html">
+                                systems_view_1_fetching
+                            </a>
+                        
+                            <a class="dropdown-item" href="tutorial-systems_view_2_columns.html">
+                                systems_view_2_columns
+                            </a>
+                        
+                            <a class="dropdown-item" href="tutorial-systems_view_3_filters.html">
+                                systems_view_3_filters
+                            </a>
+                        
                             <a class="dropdown-item" href="tutorial-custom_fetch.html">
                                 custom_fetch
                             </a>
@@ -154,6 +170,7 @@
     <section>
         <article>
             <pre class="prettyprint source linenums"><code>import React, { Fragment, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { DeleteModal, TagWithDialog, TagsModal } from '../../Utilities/index';
 import {
@@ -172,7 +189,6 @@ import {
   SplitItem,
   Title,
 } from '@patternfly/react-core';
-import { redirectToInventoryList } from './helpers';
 import { useDispatch } from 'react-redux';
 import { toggleDrawer } from '../../store/actions';
 import { NO_MODIFY_HOST_TOOLTIP_MESSAGE } from '../../constants';
@@ -191,6 +207,9 @@ import useInsightsNavigate from '@redhat-cloud-services/frontend-components-util
  *  @param   {Function}          props.addNotification     add notification function
  *  @param   {Function}          props.onBackToListClick   on back to list click function
  *  @param   {boolean}           props.showDelete          if show delete is true
+ *  @param   {boolean}           props.isInventoryApp      if true, the Delete button is rendered.
+ *                                                         Systems may only be deleted in the inventory app,
+ *                                                         so federated consumers never render it.
  *  @param   {boolean}           props.showInventoryDrawer if show inventory drawer is true
  *  @param   {React.elementType} props.TitleWrapper        title wrapper element
  *  @param   {React.elementType} props.TagsWrapper         tags wrapper element
@@ -206,8 +225,9 @@ const TopBar = ({
   deleteEntity = () => undefined,
   addNotification = () => undefined,
   hideInvLink,
-  onBackToListClick = () => undefined,
+  onBackToListClick,
   showDelete = false,
+  isInventoryApp = false,
   showInventoryDrawer = false,
   TitleWrapper = Fragment,
   TagsWrapper = Fragment,
@@ -217,6 +237,7 @@ const TopBar = ({
 }) => {
   const dispatch = useDispatch();
   const navigate = useInsightsNavigate('inventory');
+  const navigateWithinInventory = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const inventoryActions = [
@@ -267,24 +288,26 @@ const TopBar = ({
         &lt;SplitItem>
           {loaded ? (
             &lt;Flex>
-              &lt;FlexItem>
-                &lt;DeleteWrapper>
-                  &lt;NoAccessTooltipWrap
-                    isEnabled={showDelete}
-                    tooltipContent={NO_MODIFY_HOST_TOOLTIP_MESSAGE}
-                  >
-                    &lt;Button
-                      onClick={
-                        showDelete ? () => setIsModalOpen(true) : undefined
-                      }
-                      variant="secondary"
-                      {...(!showDelete ? { isAriaDisabled: true } : {})}
+              {isInventoryApp &amp;&amp; (
+                &lt;FlexItem>
+                  &lt;DeleteWrapper>
+                    &lt;NoAccessTooltipWrap
+                      isEnabled={showDelete}
+                      tooltipContent={NO_MODIFY_HOST_TOOLTIP_MESSAGE}
                     >
-                      Delete
-                    &lt;/Button>
-                  &lt;/NoAccessTooltipWrap>
-                &lt;/DeleteWrapper>
-              &lt;/FlexItem>
+                      &lt;Button
+                        onClick={
+                          showDelete ? () => setIsModalOpen(true) : undefined
+                        }
+                        variant="secondary"
+                        {...(!showDelete ? { isAriaDisabled: true } : {})}
+                      >
+                        Delete
+                      &lt;/Button>
+                    &lt;/NoAccessTooltipWrap>
+                  &lt;/DeleteWrapper>
+                &lt;/FlexItem>
+              )}
               {inventoryActions?.length > 0 &amp;&amp; (
                 &lt;FlexItem>
                   &lt;ActionsWrapper>
@@ -341,6 +364,20 @@ const TopBar = ({
           isModalOpen={isModalOpen}
           currentSystems={entity}
           onConfirm={() => {
+            const deletePath = window.location.pathname;
+            const handleDeleteSuccess = () => {
+              if (window.location.pathname !== deletePath) {
+                return;
+              }
+
+              if (onBackToListClick) {
+                onBackToListClick();
+              } else if (window.history.state?.idx > 0) {
+                navigateWithinInventory(-1);
+              } else {
+                navigate('/');
+              }
+            };
             addNotification({
               id: 'remove-initiated',
               variant: 'info',
@@ -348,9 +385,7 @@ const TopBar = ({
               description: `Removal of ${entity.display_name} started.`,
               dismissable: true,
             });
-            deleteEntity([entity.id], entity.display_name, () =>
-              redirectToInventoryList(entity.id, onBackToListClick, navigate),
-            );
+            deleteEntity([entity.id], entity.display_name, handleDeleteSuccess);
             setIsModalOpen(false);
           }}
         />
@@ -363,6 +398,7 @@ TopBar.propTypes = {
   entity: PropTypes.object,
   loaded: PropTypes.bool,
   showDelete: PropTypes.bool,
+  isInventoryApp: PropTypes.bool,
   hideInvLink: PropTypes.bool,
   showInventoryDrawer: PropTypes.bool,
   showTags: PropTypes.bool,
